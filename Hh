@@ -1,0 +1,231 @@
+-- Casserus UI & All-in-One Script (Universal Roblox)
+-- คุณสมบัติ: Speed, FOV Circle, Silent Aim/Aimbot, ESP (Chams แยกสีคน/ของ), Infinite Jump
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "Casserus | Universal Script",
+   LoadingTitle = "Casserus Hub Loading...",
+   LoadingSubtitle = "by Assistant",
+   ConfigurationSaving = {
+      Enabled = true,
+      FolderName = "CasserusConfig",
+      FileName = "Settings"
+   },
+   KeySystem = false
+})
+
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- Variables & Settings
+local Settings = {
+    WalkSpeed = 16,
+    SpeedEnabled = false,
+    FOVSize = 100,
+    FOVVisible = false,
+    FOVColor = Color3.fromRGB(255, 255, 255),
+    AimbotEnabled = false,
+    AimPart = "Head",
+    ESPEnabled = false,
+    PlayerColor = Color3.fromRGB(255, 0, 0),
+    ItemColor = Color3.fromRGB(0, 255, 0),
+    InfJumpEnabled = false
+}
+
+-- 1. FOV Circle Setup
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 2
+FOVCircle.NumSides = 60
+FOVCircle.Filled = false
+FOVCircle.Transparency = 1
+
+-- UI Tabs
+local MainTab = Window:CreateTab("Main", 4483362458)
+local VisualTab = Window:CreateTab("Visuals", 4483362458)
+
+-- ==========================================
+-- 1. วิ่งไวปรับได้ (WalkSpeed)
+-- ==========================================
+MainTab:CreateToggle({
+   Name = "เปิดใช้งาน วิ่งไว (WalkSpeed)",
+   CurrentValue = false,
+   Callback = function(Value)
+      Settings.SpeedEnabled = Value
+      if not Value and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+          LocalPlayer.Character.Humanoid.WalkSpeed = 16
+      end
+   end,
+})
+
+MainTab:CreateSlider({
+   Name = "ปรับความเร็วการวิ่ง",
+   Range = {16, 500},
+   Increment = 1,
+   Suffix = "Speed",
+   CurrentValue = 16,
+   Callback = function(Value)
+      Settings.WalkSpeed = Value
+   end,
+})
+
+RunService.RenderStepped:Connect(function()
+    if Settings.SpeedEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.WalkSpeed = Settings.WalkSpeed
+    end
+end)
+
+-- ==========================================
+-- 2. FOV ตรงกลางจอ
+-- ==========================================
+VisualTab:CreateToggle({
+   Name = "แสดง วงกลม FOV",
+   CurrentValue = false,
+   Callback = function(Value)
+      Settings.FOVVisible = Value
+   end,
+})
+
+VisualTab:CreateSlider({
+   Name = "ปรับขนาด FOV",
+   Range = {30, 500},
+   Increment = 5,
+   Suffix = "px",
+   CurrentValue = 100,
+   Callback = function(Value)
+      Settings.FOVSize = Value
+   end,
+})
+
+RunService.RenderStepped:Connect(function()
+    FOVCircle.Visible = Settings.FOVVisible
+    FOVCircle.Radius = Settings.FOVSize
+    FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    FOVCircle.Color = Settings.FOVColor
+end)
+
+-- ==========================================
+-- 3. ล็อคเป้าอัตโนมัติเมื่อถือปืน/อาวุธ (Aimbot)
+-- ==========================================
+MainTab:CreateToggle({
+   Name = "ระบบเล็งเป้าอัตโนมัติ (Aimbot)",
+   CurrentValue = false,
+   Callback = function(Value)
+      Settings.AimbotEnabled = Value
+   end,
+})
+
+local function IsHoldingTool()
+    return LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool") ~= nil
+end
+
+local function GetClosestPlayer()
+    local ClosestPlayer = nil
+    local ShortestDistance = Settings.FOVSize
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild(Settings.AimPart) and player.Character:FindFirstChild("Humanoid") and player.Character.Humanoid.Health > 0 then
+            local Pos, OnScreen = Camera:WorldToViewportPoint(player.Character[Settings.AimPart].Position)
+            if OnScreen then
+                local MousePos = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+                local Distance = (Vector2.new(Pos.X, Pos.Y) - MousePos).Magnitude
+                if Distance < ShortestDistance then
+                    ShortestDistance = Distance
+                    ClosestPlayer = player
+                end
+            end
+        end
+    end
+    return ClosestPlayer
+end
+
+RunService.RenderStepped:Connect(function()
+    if Settings.AimbotEnabled and IsHoldingTool() then
+        local Target = GetClosestPlayer()
+        if Target and Target.Character and Target.Character:FindFirstChild(Settings.AimPart) then
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, Target.Character[Settings.AimPart].Position)
+        end
+    end
+end)
+
+-- ==========================================
+-- 4. ESP มองคนเป็นสีๆ และมองสิ่งของคนละสี
+-- ==========================================
+VisualTab:CreateToggle({
+   Name = "เปิดใช้งาน ESP (มองทะลุ)",
+   CurrentValue = false,
+   Callback = function(Value)
+      Settings.ESPEnabled = Value
+   end,
+})
+
+local function ApplyHighlight(inst, color)
+    if not inst:FindFirstChild("CasserusHighlight") then
+        local hl = Instance.new("Highlight")
+        hl.Name = "CasserusHighlight"
+        hl.FillColor = color
+        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+        hl.FillTransparency = 0.5
+        hl.OutlineTransparency = 0
+        hl.Parent = inst
+    else
+        inst.CasserusHighlight.FillColor = color
+        inst.CasserusHighlight.Enabled = Settings.ESPEnabled
+    end
+end
+
+RunService.RenderStepped:Connect(function()
+    if not Settings.ESPEnabled then
+        for _, v in pairs(Workspace:GetDescendants()) do
+            if v:FindFirstChild("CasserusHighlight") then
+                v.CasserusHighlight.Enabled = false
+            end
+        end
+        return
+    end
+
+    -- 4.1 แยกสีผู้เล่น (Player Color: สีแดง)
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            ApplyHighlight(player.Character, Settings.PlayerColor)
+        end
+    end
+
+    -- 4.2 แยกสีสิ่งของ/อาวุธที่ตกบนพื้น (Item Color: สีเขียว)
+    for _, item in pairs(Workspace:GetChildren()) do
+        if item:IsA("Tool") or item:IsA("Model") and not Players:GetPlayerFromCharacter(item) then
+            if item:FindFirstChild("Handle") or item:IsA("Tool") then
+                ApplyHighlight(item, Settings.ItemColor)
+            end
+        end
+    end
+end)
+
+-- ==========================================
+-- 5. กระโดดไม่จำกัด (Infinite Jump)
+-- ==========================================
+MainTab:CreateToggle({
+   Name = "กระโดดไม่จำกัด (Infinite Jump)",
+   CurrentValue = false,
+   Callback = function(Value)
+      Settings.InfJumpEnabled = Value
+   end,
+})
+
+UserInputService.JumpRequest:Connect(function()
+    if Settings.InfJumpEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+        LocalPlayer.Character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping")
+    end
+end)
+
+Rayfield:Notify({
+   Title = "Casserus Loaded",
+   Content = "สคริปต์โหลดเสร็จสิ้น พร้อมใช้งาน!",
+   Duration = 5,
+   Image = 4483362458,
+})
